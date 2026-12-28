@@ -23,6 +23,17 @@ export const text = (value: string, style: any) =>
 export const PS = "PressStart";
 export const JB = "JetBrains";
 
+/** `month` is the snapshot's "YYYY-MM", which is not always last month. */
+export type Trend = { change: number; month: string };
+
+export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2026-09" becomes "Sep 2026". */
+export function monthName(month: string): string {
+  const [year, number] = month.split("-");
+  return `${MONTHS[Number(number) - 1]} ${year}`;
+}
+
 export type Ctx = {
   stats: Stats;
   scored: Scored;
@@ -34,8 +45,8 @@ export type Ctx = {
   cost: number | null;
   /** Some models had no known price, so `cost` is a minimum. */
   costIsMinimum: boolean;
-  /** Score change against last month, when a history file has one. */
-  trend: number | null;
+  /** Score change against the newest earlier snapshot, when there is one. */
+  trend: Trend | null;
   /** Everything is sized off this, so one number retunes a whole canvas. */
   scale: number;
 };
@@ -142,9 +153,9 @@ export const BLOCKS: Record<string, Block> = {
     const trend =
       c.trend === null
         ? null
-        : c.trend === 0
-          ? "level with last month"
-          : `${c.trend > 0 ? "+" : ""}${c.trend} on last month`;
+        : c.trend.change === 0
+          ? `level with ${monthName(c.trend.month)}`
+          : `${c.trend.change > 0 ? "+" : ""}${c.trend.change} on ${monthName(c.trend.month)}`;
 
     return row(
       { alignItems: "center", justifyContent: "space-between", flex: 1 },

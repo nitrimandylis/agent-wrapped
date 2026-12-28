@@ -152,7 +152,7 @@ async function main() {
     quips: lines,
     cost: money?.cost ?? null,
     costIsMinimum: (money?.unpriced.length ?? 0) > 0,
-    trend: last === null ? null : scored.total - last.score,
+    trend: last === null ? null : { change: scored.total - last.score, month: last.month },
   };
   const formats: ("png" | "svg")[] = format === "both" ? ["png", "svg"] : [format];
   const stamp = month;

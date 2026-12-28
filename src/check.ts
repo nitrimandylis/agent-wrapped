@@ -6,7 +6,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BLOCKS } from "./blocks.ts";
+import { BLOCKS, monthName } from "./blocks.ts";
 import { measureHeight } from "./card.ts";
 import { modelCost } from "./ccusage.ts";
 import { CANVASES, DETAILS, LAYOUTS, MANIFESTS } from "./layouts.ts";
@@ -152,6 +152,8 @@ if (modelCost({ ...usage, modelName: "claude-unknown" }) !== null) {
   fail("a model with no price must be reported, not counted as free");
 }
 
+if (monthName("2026-09") !== "Sep 2026") fail(`wrong month label: ${monthName("2026-09")}`);
+
 console.log("made-up sessions count correctly");
 
 /**
@@ -171,7 +173,7 @@ const base = {
   quips: lines,
   cost: 1204,
   costIsMinimum: true,
-  trend: -6,
+  trend: { change: -6, month: "2026-09" },
 };
 
 // A first-week user trips none of the interesting thresholds, and an empty quips

@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Resvg } from "@resvg/resvg-js";
 import satori from "satori";
-import { BLOCKS, col, h, JB, LABEL, PS, row, text, type Ctx } from "./blocks.ts";
+import { BLOCKS, col, h, JB, LABEL, PS, row, text, MONTHS, type Ctx, type Trend } from "./blocks.ts";
 import {
   CANVASES,
   manifestFor,
@@ -25,14 +25,13 @@ export type CardInput = {
   quips: Quip[];
   cost: number | null;
   costIsMinimum: boolean;
-  trend: number | null;
+  trend: Trend | null;
   layout: LayoutName;
   detail: DetailName;
   /** Set only by measureHeight, so satori sizes to content instead of clipping. */
   measure?: boolean;
 };
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const shortDate = (d: Date) => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
 
 /**
