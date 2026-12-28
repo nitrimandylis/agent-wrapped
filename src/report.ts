@@ -13,6 +13,8 @@ export type ReportInput = {
   blurb: string;
   blurbSource: "claude" | "template";
   cost: number | null;
+  /** Models missing from `cost` because their price is unknown. */
+  unpriced: string[];
   previous: Snapshot | null;
   paletteName: string;
   handle: Handle;
@@ -61,6 +63,9 @@ export function report(input: ReportInput): string {
   line();
   line(`  window     ${stats.since.toISOString().slice(0, 10)} .. ${stats.until.toISOString().slice(0, 10)}`);
   line(`  tokens     ${fmtTokens(stats.tokens)}${input.cost === null ? "" : `  ·  $${num(input.cost)} at API rates`}`);
+  if (input.unpriced.length > 0) {
+    line(`             cost is too low, no price for: ${input.unpriced.join(", ")}`);
+  }
   line(`  sessions   ${num(stats.interactive)} interactive, ${num(stats.headless)} headless`);
   line(`  time       ${Math.round(stats.activeMs / 3.6e6)}h across ${stats.activeDays}/${stats.days} days`);
   line(`  peak       ${String(peakHour(stats.hourly)).padStart(2, "0")}:00`);
@@ -107,6 +112,7 @@ export function asJson(input: ReportInput) {
     tokens: stats.tokens,
     models: stats.models,
     apiEquivalentUsd: input.cost,
+    unpricedModels: input.unpriced,
     sessions: {
       total: stats.sessions,
       interactive: stats.interactive,

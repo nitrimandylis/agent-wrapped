@@ -32,6 +32,8 @@ export type Ctx = {
   blurb: string;
   quips: Quip[];
   cost: number | null;
+  /** Some models had no known price, so `cost` is a minimum. */
+  costIsMinimum: boolean;
   /** Score change against last month, when a history file has one. */
   trend: number | null;
   /** Everything is sized off this, so one number retunes a whole canvas. */
@@ -242,7 +244,7 @@ export const BLOCKS: Record<string, Block> = {
       { flex: 1 },
       c.cost === null
         ? stat(c, "·", "install ccusage for cost")
-        : stat(c, `$${num(c.cost)}`, "at API rates", true),
+        : stat(c, `$${num(c.cost)}${c.costIsMinimum ? "+" : ""}`, "at API rates", true),
     );
   },
 

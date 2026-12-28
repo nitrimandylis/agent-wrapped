@@ -29,7 +29,8 @@ options
   --theme <t>       violet | blue | green | yellow | orange | magenta
                     or a path to a swatch-style palette.toml
                     (default: picked by your score)
-  --days <n>        window size, default 30 (Claude Code keeps about 30)
+  --days <n>        window size, default 30. Claude Code deletes transcripts after
+                    30 days unless you raise cleanupPeriodDays
   --handle <name>   name on the card, default your GitHub login when gh is
                     set up, otherwise your system username
   --out <path>      output file, or directory with --all
@@ -40,10 +41,11 @@ options
   --yes             skip the review step and write immediately
   -h, --help        this
 
-Claude Code prunes transcripts at about 30 days, so a single run only ever sees
-the last month. agent-wrapped keeps one small snapshot per month in
-~/.agent-wrapped/history.json so a real year in review becomes possible later.
-It stores counts only, never your prompts. --no-history turns it off.
+By default Claude Code deletes transcripts after 30 days. To keep them longer,
+raise cleanupPeriodDays in ~/.claude/settings.json. Deleted ones don't come back,
+so agent-wrapped also keeps one small snapshot per month in
+~/.agent-wrapped/history.json. It stores counts only, never your prompts.
+--no-history turns it off.
 
 Everything runs locally. The only thing that leaves this process is the blurb
 prompt, which goes to your own \`claude\` CLI. Nothing is uploaded.`;
@@ -121,6 +123,7 @@ async function main() {
     blurb: blurb.text,
     blurbSource: blurb.source,
     cost: money?.cost ?? null,
+    unpriced: money?.unpriced ?? [],
     previous: last,
     paletteName: palette.name,
     handle,
@@ -148,6 +151,7 @@ async function main() {
     blurb: blurb.text,
     quips: lines,
     cost: money?.cost ?? null,
+    costIsMinimum: (money?.unpriced.length ?? 0) > 0,
     trend: last === null ? null : scored.total - last.score,
   };
   const formats: ("png" | "svg")[] = format === "both" ? ["png", "svg"] : [format];

@@ -24,6 +24,7 @@ export type CardInput = {
   blurb: string;
   quips: Quip[];
   cost: number | null;
+  costIsMinimum: boolean;
   trend: number | null;
   layout: LayoutName;
   detail: DetailName;
@@ -106,6 +107,7 @@ function layoutFor(input: CardInput) {
     blurb: input.blurb,
     quips: input.quips.slice(0, canvas.quips),
     cost: input.cost,
+    costIsMinimum: input.costIsMinimum,
     trend: input.trend,
     scale: s,
   };

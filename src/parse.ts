@@ -73,10 +73,23 @@ const PUSHBACK = ["no", "wrong", "actually", "still", "sorry", "again"];
  * Entry types written only when someone is driving: changing mode, answering a
  * permission prompt. `queue-operation` looks like a candidate and is not, it
  * appears in 96% of transcripts including headless ones.
- * ponytail: a one-turn interactive session where you never touched mode reads as
- * headless. Add a better signal if Claude Code ever writes one.
  */
 const INTERACTIVE_TYPES = new Set(["mode", "permission-mode"]);
+
+/**
+ * True for text a person typed. Claude Code also writes "user" entries for text
+ * it injected itself, for the summary after a compaction, and for the prompts
+ * Claude sends its subagents. Scripts running `claude -p` have an entrypoint
+ * that starts with "sdk".
+ */
+function isTyped(entry: any, text: string, isSubagent: boolean): boolean {
+  if (isSubagent || entry.isSidechain) return false;
+  if (entry.isMeta || entry.isCompactSummary) return false;
+  if (String(entry.entrypoint ?? "").startsWith("sdk")) return false;
+
+  // Slash commands and injected tool-result echoes aren't things you typed.
+  return text !== "" && !text.startsWith("<") && !text.startsWith("/");
+}
 
 /** Past this, it was pasted, not typed, and its words are not your vocabulary. */
 const TYPED_MAX_CHARS = 1000;
@@ -91,7 +104,7 @@ type SessionScan = {
   models: Record<string, number>;
   titles: string[];
   prompts: string[];
-  /** Saw an entry type only a real session produces. */
+  /** Saw something only a real session produces. */
   interactiveMarker: boolean;
   interruptions: number;
 };
@@ -209,11 +222,15 @@ function bashVerb(command: string): string {
 }
 
 /** Tool calls live as blocks inside an assistant message's content array. */
-function mineTools(content: unknown, mine: Miner): void {
+function mineTools(content: unknown, mine: Miner, seen: Set<string>): void {
   if (!Array.isArray(content)) return;
 
   for (const block of content as any[]) {
     if (!block || block.type !== "tool_use") continue;
+
+    // Resumed sessions repeat old tool calls, so each call id counts once.
+    if (block.id && seen.has(block.id)) continue;
+    if (block.id) seen.add(block.id);
 
     const name = typeof block.name === "string" ? block.name : "unknown";
     mine.tools[name] = (mine.tools[name] ?? 0) + 1;
@@ -238,6 +255,7 @@ async function scanTranscript(
   into: SessionScan,
   seen: Set<string>,
   mine: Miner,
+  isSubagent: boolean,
 ): Promise<void> {
   const rl = createInterface({
     input: createReadStream(path, { encoding: "utf8" }),
@@ -278,26 +296,29 @@ async function scanTranscript(
       const text = userText(entry.message?.content).trim();
       if (text.startsWith("[Request interrupted")) {
         into.interruptions++;
-      } else if (text && !text.startsWith("<") && !text.startsWith("/")) {
-        // Slash commands and injected tool-result echoes aren't things you typed.
+      } else if (isTyped(entry, text, isSubagent)) {
+        // Newer transcripts name the app you typed in. isTyped already dropped
+        // the scripted ones, so a single prompt is enough to call it interactive.
+        if (entry.entrypoint) into.interactiveMarker = true;
         into.userTimestamps.push(ts);
         into.prompts.push(text);
       }
     }
 
     if (entry.type === "assistant") {
+      // One reply is split over several lines that share a message id, each with
+      // different tool calls, so tools are read before the token dedupe below.
+      mineTools(entry.message?.content, mine, seen);
+
       // Claude Code rewrites the same assistant turn into every session file that
       // resumes or forks from it. ccusage dedupes on request id; without this the
-      // totals come out roughly double. Tool counts double the same way, so the
-      // check guards the whole entry, not just the token accounting.
+      // totals come out roughly double.
       const key = `${entry.message?.id ?? ""}:${entry.requestId ?? ""}`;
       if (key !== ":" && seen.has(key)) continue;
       if (key !== ":") seen.add(key);
 
       const model = entry.message?.model ?? "unknown";
       if (model === "<synthetic>") continue; // local error placeholders, not real spend
-
-      mineTools(entry.message?.content, mine);
 
       const usage = entry.message?.usage;
       if (usage) {
@@ -338,14 +359,29 @@ function longestStreakOf(dayKeys: string[]): number {
   return longest;
 }
 
-/** Sum the gaps between consecutive messages, ignoring the ones you spent away. */
-function activeMsOf(timestamps: number[]): number {
-  if (timestamps.length < 2) return 0;
+type Span = { start: number; end: number };
+
+/** The gaps between consecutive messages, without the ones you spent away. */
+function activeSpans(timestamps: number[]): Span[] {
   const sorted = [...timestamps].sort((a, b) => a - b);
-  let total = 0;
+  const spans: Span[] = [];
   for (let i = 1; i < sorted.length; i++) {
-    const gap = sorted[i] - sorted[i - 1];
-    if (gap <= IDLE_GAP_MS) total += gap;
+    const start = sorted[i - 1];
+    const end = sorted[i];
+    if (end - start <= IDLE_GAP_MS) spans.push({ start, end });
+  }
+  return spans;
+}
+
+/** Total time covered by the spans. Time where several overlap counts once. */
+function coveredMs(spans: Span[]): number {
+  const sorted = [...spans].sort((a, b) => a.start - b.start);
+  let total = 0;
+  let coveredUntil = 0;
+  for (const span of sorted) {
+    if (span.end <= coveredUntil) continue;
+    total += span.end - Math.max(span.start, coveredUntil);
+    coveredUntil = span.end;
   }
   return total;
 }
@@ -370,7 +406,7 @@ export async function collect(windowDays = 30, root?: string): Promise<Stats> {
   let tokens = 0;
   let sessions = 0;
   let interactive = 0;
-  let activeMs = 0;
+  const allSpans: Span[] = [];
   let longestSessionMs = 0;
   let afterMidnight = 0;
   let weekdayMsgs = 0;
@@ -378,7 +414,7 @@ export async function collect(windowDays = 30, root?: string): Promise<Stats> {
   let agentsTotal = 0;
   let agentsPerSessionSum = 0;
 
-  /** Assistant turns already counted, so resumed sessions don't double-bill. */
+  /** Assistant turns and tool calls already counted, so resumed sessions don't double-bill. */
   const seen = new Set<string>();
 
   for (const projectDir of await listDir(base)) {
@@ -390,7 +426,7 @@ export async function collect(windowDays = 30, root?: string): Promise<Stats> {
 
       const sessionId = entry.slice(0, -".jsonl".length);
       const scan = emptyScan();
-      await scanTranscript(join(projectPath, entry), sinceMs, scan, seen, mine);
+      await scanTranscript(join(projectPath, entry), sinceMs, scan, seen, mine, false);
 
       // Subagent transcripts live beside the session, one file per agent.
       const subagentDir = join(projectPath, sessionId, "subagents");
@@ -410,7 +446,7 @@ export async function collect(windowDays = 30, root?: string): Promise<Stats> {
         if (!file.endsWith(".jsonl")) continue;
         agentsHere++;
         // Subagent tokens are real spend, so they belong in the total.
-        await scanTranscript(join(subagentDir, file), sinceMs, scan, seen, mine);
+        await scanTranscript(join(subagentDir, file), sinceMs, scan, seen, mine, true);
       }
 
       if (scan.timestamps.length === 0) continue; // nothing inside the window
@@ -431,8 +467,9 @@ export async function collect(windowDays = 30, root?: string): Promise<Stats> {
       agentsPerSessionSum += 1 + agentsHere;
       tokens += scan.tokens;
 
-      const sessionMs = activeMsOf(scan.timestamps);
-      activeMs += sessionMs;
+      const spans = activeSpans(scan.timestamps);
+      for (const span of spans) allSpans.push(span);
+      const sessionMs = coveredMs(spans);
       if (sessionMs > longestSessionMs) longestSessionMs = sessionMs;
 
       projects.add(projectDir);
@@ -486,7 +523,8 @@ export async function collect(windowDays = 30, root?: string): Promise<Stats> {
     sessions,
     interactive,
     headless: sessions - interactive,
-    activeMs,
+    // Merged across sessions, so an hour with three running is still one hour.
+    activeMs: coveredMs(allSpans),
     activeDays: activeDays.size,
     hourly,
     weekdayMsgs,

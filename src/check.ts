@@ -3,8 +3,12 @@
  * sane, then render every layout to make sure nothing falls off the bottom.
  * Run with `bun run check`.
  */
+import { mkdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { BLOCKS } from "./blocks.ts";
 import { measureHeight } from "./card.ts";
+import { modelCost } from "./ccusage.ts";
 import { CANVASES, DETAILS, LAYOUTS, MANIFESTS } from "./layouts.ts";
 import { collect, peakHour } from "./parse.ts";
 import { quips } from "./quips.ts";
@@ -79,6 +83,78 @@ if (m.longestSessionMs > s.activeMs) fail("longest session exceeds total active 
 console.log("\nparse invariants hold");
 
 /**
+ * Three made-up sessions with known answers. Real transcripts can't catch a
+ * miscount, because nobody knows the right number for them. The folder is fixed
+ * and overwritten on every run, so there is nothing to clean up.
+ */
+const root = join(tmpdir(), "agent-wrapped-check");
+const firstMinute = Date.now() - 60 * 60 * 1000;
+const at = (minute: number) => new Date(firstMinute + minute * 60 * 1000).toISOString();
+
+const said = (minute: number, content: string, extra = {}) => ({
+  type: "user",
+  timestamp: at(minute),
+  entrypoint: "cli",
+  message: { content },
+  ...extra,
+});
+const reply = (minute: number, toolId: string) => ({
+  type: "assistant",
+  timestamp: at(minute),
+  requestId: "r1",
+  message: {
+    id: "m1",
+    model: "claude-opus-5-6",
+    usage: { input_tokens: 100, output_tokens: 10 },
+    content: [{ type: "tool_use", id: toolId, name: "Read", input: {} }],
+  },
+});
+const save = (path: string, entries: object[]) =>
+  writeFile(join(root, "project", path), entries.map((e) => JSON.stringify(e)).join("\n"));
+
+await mkdir(join(root, "project", "a", "subagents"), { recursive: true });
+await save("a.jsonl", [
+  said(0, "typed by you"),
+  said(1, "injected text", { isMeta: true }),
+  said(2, "summary after compaction", { isCompactSummary: true }),
+  reply(3, "t1"), // one reply on two lines: 2 tool calls, tokens counted once
+  reply(4, "t2"),
+  said(10, "typed again"),
+]);
+await save("a/subagents/x.jsonl", [said(5, "prompt from Claude to a subagent")]);
+await save("b.jsonl", [said(5, "typed in a parallel session"), said(15, "and again")]);
+await save("c.jsonl", [said(6, "sent by a script", { entrypoint: "sdk-cli" })]);
+
+const known = await collect(30, root);
+
+const expect = (what: string, got: number, want: number) => {
+  if (got !== want) fail(`${what}: got ${got}, expected ${want}`);
+};
+expect("typed messages", known.weekdayMsgs + known.weekendMsgs, 4);
+expect("tool calls", known.mined.tools.Read, 2);
+expect("tokens", known.tokens, 110);
+expect("interactive sessions", known.interactive, 2);
+expect("headless sessions", known.headless, 1);
+// Session a runs minutes 0-10 and session b 5-15: 15 minutes, not 20.
+expect("active minutes", known.activeMs / 60000, 15);
+
+const usage = {
+  modelName: "claude-opus-5-6",
+  cost: 0,
+  inputTokens: 1e6,
+  outputTokens: 1e6,
+  cacheReadTokens: 1e6,
+  cacheCreationTokens: 2e6,
+  cacheCreation1hTokens: 1e6,
+};
+expect("cost of a model ccusage misses", modelCost(usage) ?? 0, 37.2);
+if (modelCost({ ...usage, modelName: "claude-unknown" }) !== null) {
+  fail("a model with no price must be reported, not counted as free");
+}
+
+console.log("made-up sessions count correctly");
+
+/**
  * satori clips silently, so a block that doesn't fit just vanishes and the card
  * looks fine. Rendering each combo without a fixed height says what it wanted.
  */
@@ -94,6 +170,7 @@ const base = {
   blurb: "ships terminal tools at 2am and calls the resulting mess a design system",
   quips: lines,
   cost: 1204,
+  costIsMinimum: true,
   trend: -6,
 };
 

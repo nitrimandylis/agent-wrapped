@@ -39,7 +39,7 @@
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",
-    "ccusage": "^20.0.0",
+    "ccusage": "^20.1.4",
     "satori": "^0.26.0"
   },
   "devDependencies": {

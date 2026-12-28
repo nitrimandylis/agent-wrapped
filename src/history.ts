@@ -5,9 +5,9 @@ import type { Stats } from "./parse.ts";
 import type { Scored } from "./score.ts";
 
 /**
- * Claude Code prunes transcripts at about 30 days, so a real year in review is
- * impossible from the transcripts alone. One small snapshot per month is what
- * makes it possible later. Prompts and titles are deliberately not stored: they
+ * Claude Code deletes transcripts after 30 days unless cleanupPeriodDays is
+ * raised, so most people have no year of transcripts to read. One small snapshot
+ * per month is what makes a year in review possible for them. Prompts and titles are deliberately not stored: they
  * are unbounded and they are the only fields that contain anything you wrote.
  */
 export type Snapshot = {
