@@ -36,10 +36,11 @@ them, scores the last 30 days across five axes, and renders the result as a card
 no API key, no account, and no upload step. The only process it talks to is the `claude` already on your
 PATH, which writes one line of commentary and gets shown to you before anything is saved.
 
-The window is a month rather than a year, because Claude Code prunes transcripts at around 30 days and
-there is nothing older left to read. So each run also drops a small snapshot into
-`~/.agent-wrapped/history.json` — counts only, never your prompts — which is how a genuine annual card
-becomes possible twelve months from now.
+The window is a month rather than a year, because Claude Code deletes transcripts after 30 days by
+default. You can keep them longer by raising `cleanupPeriodDays` in `~/.claude/settings.json`, and then
+`--days` can look further back. Deleted transcripts don't come back, so each run also drops a small
+snapshot into `~/.agent-wrapped/history.json` — counts only, never your prompts — which is how a genuine
+annual card becomes possible twelve months from now.
 
 Every competing tool leads with a percentile. A percentile needs a server holding everyone else's
 numbers, so this shows you the five axis bars the total is made of instead, and you can check the
@@ -110,7 +111,7 @@ unavailable, and every line of it is in this repo.
 | 04 | **`--all`** | writes all nine combinations to a directory, for when you cannot decide |
 | 05 | **`--theme`** | six built-in accents, cold to hot, picked by your score — or hand it a `palette.toml` |
 | 06 | **`--json`** | the whole breakdown as machine-readable output, writes no files |
-| 07 | **`--days`** | window size in days, default 30 (Claude Code keeps about 30) |
+| 07 | **`--days`** | window size in days, default 30. Going further back needs a higher `cleanupPeriodDays` in Claude Code's settings |
 | 08 | **`--out`** | output file, or a directory with `--all` |
 
 Without `--out`, a single card is written to `./agent-wrapped-<month>-<layout>-<detail>.<ext>`, for example `agent-wrapped-2026-10-square-std.png`. `--all` without `--out` writes to `./agent-wrapped-<YYYY-MM>/`, one `<layout>-<detail>.<ext>` file per combination.
@@ -124,7 +125,7 @@ spending leaderboard.
 |---|---|---|
 | 01 | **volume** | tokens, on a log curve — a linear one would put everybody except the heaviest user at zero |
 | 02 | **consistency** | active days against the window |
-| 03 | **depth** | hours of real activity per active day, gaps over 15 minutes discarded |
+| 03 | **depth** | hours of real activity per active day, gaps over 15 minutes discarded and parallel sessions counted once |
 | 04 | **breadth** | how many separate projects you touched |
 | 05 | **orchestration** | subagents spawned |
 
@@ -132,8 +133,14 @@ The archetype comes from your **top two** axes, giving ten combinations — `THE
 `AIR TRAFFIC CONTROL`, and so on. Naming it from a single axis made everyone a metronome, since anyone
 who opens Claude Code daily maxes consistency without trying.
 
-Sessions are split into interactive and headless. Files with no mode change and fewer than two prompts
-were a script calling `claude -p`, not you sitting there, and counting them together produced 10,637
+The ceilings are set for a 30-day window, so a longer `--days` scores higher on volume, breadth and
+orchestration.
+
+Messages means what you typed. Prompts Claude sends its subagents, text Claude Code injects, and
+compaction summaries are left out.
+
+Sessions are split into interactive and headless. Files with nothing typed in an app, no mode change and
+fewer than two prompts were a script calling `claude -p`, not you sitting there, and counting them together produced 10,637
 sessions averaging 73 seconds each.
 
 ## 🚀 Run it
@@ -191,7 +198,8 @@ flowchart LR
 | card | `src/card.ts` | stacks the blocks, emits SVG, rasterises to PNG |
 | report | `src/report.ts` | the auditable terminal breakdown and `--json` |
 | history | `src/history.ts` | one snapshot per month in `~/.agent-wrapped` |
-| check | `src/check.ts` | parse invariants, plus all nine layouts measured for silent clipping |
+| cost | `src/ccusage.ts` | API-rate cost from `ccusage`, plus prices for models it doesn't know yet. A `+` after the amount means a model had no known price |
+| check | `src/check.ts` | parse invariants, made-up sessions with known answers, plus all nine layouts measured for silent clipping |
 | skill | `agent-wrapped-cli/` | agent skill, for driving this from Claude Code |
 
 **Stack:** TypeScript · Bun · satori · resvg · ccusage
@@ -210,7 +218,7 @@ point of the thing:
 - Nothing is scheduled, no launch agent is installed, and no network call is made at any point. `ccusage`
   runs with `--offline`.
 
-It is about 2,400 lines of TypeScript across fourteen files. Read it before you run it — that being the
+It is about 2,600 lines of TypeScript across fourteen files. Read it before you run it — that being the
 advice that produced this repo in the first place.
 
 ---

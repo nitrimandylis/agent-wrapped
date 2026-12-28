@@ -22,7 +22,7 @@ node dist/cli.js                  # after `bun run build`
 
 ```bash
 bun src/cli.ts --json             # every stat and the full score breakdown, writes no files
-bun run check                     # parse invariants + all 9 layouts measured for overflow
+bun run check                     # parse invariants, known-answer sessions + all 9 layouts measured for overflow
 ```
 
 `--json` still calls `claude` for the blurb (see below) but writes nothing to disk. It is the right
@@ -65,8 +65,11 @@ card will say.
 - **It reads the transcript of the session it is running in.** Numbers move slightly between two runs
   minutes apart. That is correct, not a bug.
 - Parsing is ~3–5s over ~10k transcript files. The first run in a session feels slow; it is not stuck.
-- Requires Node ≥ 20. `--days` above ~30 mostly returns nothing new: Claude Code prunes transcripts at
-  about 30 days, which is why the history file exists.
+- Requires Node ≥ 20. `--days` above 30 only finds more if `cleanupPeriodDays` in
+  `~/.claude/settings.json` was raised, since Claude Code deletes transcripts after 30 days by default.
+  The score ceilings assume 30 days, so don't compare scores from different windows.
+- **A `+` after the cost means it is too low.** `unpricedModels` in `--json` names the models with no
+  known price. Add them to `EXTRA_PRICES` in `src/ccusage.ts` from the official pricing page.
 
 ## Explaining the score
 
@@ -78,7 +81,7 @@ The archetype is named from the **top two** axes, not the top one, giving 10 com
 single axis made everyone `METRONOME`, because consistency is linear against active days and anyone who
 shows up daily maxes it.
 
-`sessions` on the card means **interactive** sessions only. Files with no `mode`/`permission-mode` entry
-and fewer than two user prompts are headless `claude -p` runs — hooks, scripts, other tools. On a
+`sessions` on the card means **interactive** sessions only. Files with nothing typed in a named app, no
+`mode`/`permission-mode` entry and fewer than two user prompts are headless `claude -p` runs — hooks, scripts, other tools. On a
 machine with automation the headless count is 10–20× the interactive one, and conflating them made the
 old card claim 10,637 sessions averaging 73 seconds each.
