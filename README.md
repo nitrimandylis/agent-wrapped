@@ -21,7 +21,7 @@
 
 ![local](https://img.shields.io/badge/runs-100%25_local-f5871f?style=flat-square&labelColor=111111) ![prompts](https://img.shields.io/badge/your_prompts_uploaded-0-a06cff?style=flat-square&labelColor=111111) ![launchd](https://img.shields.io/badge/things_it_installs_behind_you-0-f5871f?style=flat-square&labelColor=111111) ![node](https://img.shields.io/badge/node->=20-a06cff?style=flat-square&labelColor=111111) ![license](https://img.shields.io/badge/license-MIT-f5871f?style=flat-square&labelColor=111111)
 
-<img src="https://raw.githubusercontent.com/nitrimandylis/agent-wrapped/main/docs/card-square-full.png" alt="An agent-wrapped card scoring 88/100, archetype THE MACHINE, with five axis bars, an hourly activity chart, and panels for tokens, sessions, subagents and API-rate cost." width="760">
+<img src="https://raw.githubusercontent.com/nitrimandylis/agent-wrapped/main/docs/card-square-full.png" alt="An agent-wrapped card scoring 80/100, archetype THE DISPATCHER, with five axis bars, an hourly activity chart, and panels for tokens, sessions, subagents and API-rate cost." width="760">
 
 *a real card — `--layout square --detail full` + custom theme TOML*
 
@@ -48,8 +48,8 @@ arithmetic yourself.
 
 ```console
 nick@agent-wrapped:~$ npx @nitrimandylis/agent-wrapped --layout wide --detail full
-[✓] 87/100 · THE MACHINE · consistency + volume
-[i] your own tooling called Claude 10,123 times without you
+[✓] 80/100 · THE DISPATCHER · consistency + orchestration
+[i] cut Claude off mid-sentence 23 times
 ```
 
 ## 🧨 Why this exists
